@@ -1,5 +1,7 @@
 """My custom tmux layout.
 
+With --utility-panes=right (the default):
+
 ╭─────────┬──────┬─────────╮---
 │         │ util │         │
 │  shell  ├──────┤  shell  │  s
@@ -7,8 +9,22 @@
 ╰─────────┴──────┴─────────╯---
  <--100--> <-60-> <--100-->
 
+With --utility-panes=bottom, the shells stack in a single full-width column
+and the utility panes share a fixed-height row along the bottom. Full-width
+shells are copyable from terminals that are unaware of tmux panes:
+
+╭───────────────────────────╮
+│           shell           │
+├───────────────────────────┤
+│           shell           │
+├────────────┬──────────────┤
+│    util    │     util     │  5
+╰────────────┴──────────────╯
+
 """
-import subprocess, sys
+import argparse, subprocess, sys
+
+UTILITY_HEIGHT = 5
 
 def tmux(*args):
   """Runs a tmux command, returning its stdout."""
@@ -41,12 +57,12 @@ def getPanes():
   format = ','.join(f'#{{pane_{field}}}' for field in Pane._fields)
   for line in tmux("list-panes", "-F", format).splitlines():
     yield Pane(*line.strip().split(',', len(Pane._fields) - 1))
- 
+
 def getWindowSize():
   height, width = (int(x) for x in
       tmux("display-message", "-p", "#{window_height},#{window_width}").strip().split(","))
   return height, width
- 
+
 def layoutChecksum(l):
   csum = 0
   for c in l:
@@ -74,21 +90,9 @@ def reorderPanes(orderedPanes):
       currentOrder[swapIndex] = current
       current.index = swapIndex
   activePane.activate()
-   
-def alicelayout():
-  windowHeight, windowWidth = getWindowSize()
 
-  if windowWidth < 161:
-    # No space for clever formatting
-    tmux("select-layout", "even-vertical")
-    sys.exit(0)
-   
-  allPanes = list(getPanes())
-  allPanes.sort(key=lambda p : p.index)
-
-  mainPanes = [pane for pane in allPanes if pane.is_interactive]
-  utilityPanes = [pane for pane in allPanes if not pane.is_interactive]
-
+def rightLayout(windowHeight, windowWidth, mainPanes, utilityPanes):
+  """Builds a layout string with the utility panes in a column on the right."""
   mainColumns = min(len(mainPanes), max((windowWidth - (60 if utilityPanes else 0)) // 101, 1))
   panesByColumn = partition(mainPanes, mainColumns)
   if utilityPanes:
@@ -118,10 +122,72 @@ def alicelayout():
       fmt = f"{fmt}[{','.join(subcomponents)}]"
     formatComponents.append(fmt)
     x += width + 1
-   
+
   columns = ",".join(formatComponents)
-  formatString = f"{windowWidth}x{windowHeight},0,0{{{columns}}}"
+  return f"{windowWidth}x{windowHeight},0,0{{{columns}}}"
+
+def bottomLayout(windowHeight, windowWidth, mainPanes, utilityPanes):
+  """Builds a layout string with the utility panes in a row along the bottom.
+
+  Shell panes stack in a single full-width column above the utility row.
+  """
+  if utilityPanes:
+    reorderPanes(mainPanes + utilityPanes)
+
+  mainHeight = windowHeight - (UTILITY_HEIGHT + 1 if utilityPanes else 0)
+
+  formatComponents = []
+  y = 0
+  for r, pane in enumerate(mainPanes):
+    y1 = (r+1)*(mainHeight + 1) // len(mainPanes) - 1
+    height = y1 - y
+    formatComponents.append(f"{windowWidth}x{height},0,{y}")
+    y += height + 1
+
+  if utilityPanes:
+    subcomponents = []
+    x = 0
+    for c, pane in enumerate(utilityPanes):
+      x1 = (c+1)*(windowWidth + 1) // len(utilityPanes) - 1
+      width = x1 - x
+      subcomponents.append(f"{width}x{UTILITY_HEIGHT},{x},{y}")
+      x += width + 1
+    utilityRow = f"{windowWidth}x{UTILITY_HEIGHT},0,{y}"
+    if len(subcomponents) > 1:
+      utilityRow = f"{utilityRow}{{{','.join(subcomponents)}}}"
+    formatComponents.append(utilityRow)
+
+  rows = ",".join(formatComponents)
+  return f"{windowWidth}x{windowHeight},0,0[{rows}]"
+
+def alicelayout():
+  parser = argparse.ArgumentParser(description="Apply my custom tmux layout.")
+  parser.add_argument("--utility-panes", choices=("right", "bottom"), default="right",
+      help="where to put the utility panes (default: right)")
+  args = parser.parse_args()
+
+  windowHeight, windowWidth = getWindowSize()
+
+  allPanes = list(getPanes())
+  allPanes.sort(key=lambda p : p.index)
+
+  mainPanes = [pane for pane in allPanes if pane.is_interactive]
+  utilityPanes = [pane for pane in allPanes if not pane.is_interactive]
+
+  if args.utility_panes == "bottom":
+    # No space for clever formatting
+    tooSmall = windowHeight < UTILITY_HEIGHT + 1 + 3 * len(mainPanes)
+    layout = bottomLayout
+  else:
+    # No space for clever formatting
+    tooSmall = windowWidth < 161
+    layout = rightLayout
+
+  if tooSmall:
+    tmux("select-layout", "even-vertical")
+    sys.exit(0)
+
+  formatString = layout(windowHeight, windowWidth, mainPanes, utilityPanes)
   formatString = f"{layoutChecksum(formatString):04x},{formatString}"
   tmux("select-layout", formatString)
   tmux("refresh-client")
-

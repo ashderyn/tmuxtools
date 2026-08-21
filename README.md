@@ -31,7 +31,7 @@ tmux source-file ~/.tmux.conf
 | `C-a C-a` | Switch to last window |
 | `C-a 0-9` | Switch to window by number, or create a new project window if it doesn't exist |
 | `C-a space` | Reapply the default layout (see below) |
-| `C-a C-space` | Switch to main-horizontal layout |
+| `C-a C-space` | Reapply the layout with the utility panes along the bottom, so every shell pane is full width |
 
 ### Additional Settings
 
@@ -46,6 +46,11 @@ tmux source-file ~/.tmux.conf
 Project windows created with `C-a 0-9` automatically adds utility panes for git status, branch history, and docker stats (requires at least 161 columns).
 
 ![Terminal Layout Screenshot](docs/terminal-screenshot.png)
+
+`C-a C-space` applies the same layout with `--utility-panes=bottom`: the shell panes stack in a
+single full-width column, and the utility panes share a fixed-height row along the bottom. This is
+useful for copying text out of a shell pane in terminals that are unaware of tmux panes (such as
+Windows Terminal), which otherwise mishandle line wraps in anything narrower than the full window.
 
 You can customize project windows by creating a `.tmuxtools.toml` file in your project directory:
 
