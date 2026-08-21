@@ -8,8 +8,12 @@
  <--100--> <-60-> <--100-->
 
 """
-import sys
-from sh import tmux
+import subprocess, sys
+
+def tmux(*args):
+  """Runs a tmux command, returning its stdout."""
+  return subprocess.run(
+      ("tmux", *args), check=True, stdout=subprocess.PIPE, text=True).stdout
 
 class Pane:
   _fields = ('id', 'index', 'width', 'height', 'active', 'start_command')
@@ -30,17 +34,17 @@ class Pane:
     return not self.start_command or '-l' in self.start_command.split()
 
   def activate(self):
-    tmux.selectp(t=self.id)
+    tmux("select-pane", "-t", self.id)
     self.active = True
 
 def getPanes():
   format = ','.join(f'#{{pane_{field}}}' for field in Pane._fields)
-  for line in tmux.lsp(F=format):
+  for line in tmux("list-panes", "-F", format).splitlines():
     yield Pane(*line.strip().split(',', len(Pane._fields) - 1))
  
 def getWindowSize():
   height, width = (int(x) for x in
-      tmux.display("-p", "#{window_height},#{window_width}").strip().split(","))
+      tmux("display-message", "-p", "#{window_height},#{window_width}").strip().split(","))
   return height, width
  
 def layoutChecksum(l):
@@ -64,7 +68,7 @@ def reorderPanes(orderedPanes):
     if current != desired:
       swapIndex = currentOrder.index(desired)
       assert swapIndex > i
-      tmux.swapp(s=current.id, t=desired.id)
+      tmux("swap-pane", "-s", current.id, "-t", desired.id)
       currentOrder[i] = desired
       desired.index = i
       currentOrder[swapIndex] = current
@@ -76,7 +80,7 @@ def alicelayout():
 
   if windowWidth < 161:
     # No space for clever formatting
-    tmux.selectl('even-vertical')
+    tmux("select-layout", "even-vertical")
     sys.exit(0)
    
   allPanes = list(getPanes())
@@ -118,6 +122,6 @@ def alicelayout():
   columns = ",".join(formatComponents)
   formatString = f"{windowWidth}x{windowHeight},0,0{{{columns}}}"
   formatString = f"{layoutChecksum(formatString):04x},{formatString}"
-  tmux.selectl(formatString)
-  tmux.refresh()
+  tmux("select-layout", formatString)
+  tmux("refresh-client")
 
