@@ -1,5 +1,3 @@
-#!/usr/local/bin/python
-# vim: set fileencoding=utf8 :
 """My custom tmux layout.
 
 ╭─────────┬──────┬─────────╮---
@@ -10,11 +8,10 @@
  <--100--> <-60-> <--100-->
 
 """
-import os, sh, sys
-from collections import namedtuple
+import sys
 from sh import tmux
- 
-class Pane(object):
+
+class Pane:
   _fields = ('id', 'index', 'width', 'height', 'active', 'start_command')
 
   def __init__(self, id, index, width, height, active, start_command):
@@ -37,7 +34,7 @@ class Pane(object):
     self.active = True
 
 def getPanes():
-  format = ','.join('#{pane_%s}' % field for field in Pane._fields)
+  format = ','.join(f'#{{pane_{field}}}' for field in Pane._fields)
   for line in tmux.lsp(F=format):
     yield Pane(*line.strip().split(',', len(Pane._fields) - 1))
  
@@ -104,22 +101,23 @@ def alicelayout():
       width = 60
     else:
       width = 100
-    fmt = "%dx%d,%d,0" % (width, windowHeight, x)
+    fmt = f"{width}x{windowHeight},{x},0"
     if len(panes) > 1:
       subcomponents = []
       y = 0
       for r, pane in enumerate(panes):
         y1 = (r+1)*(windowHeight + 1) // len(panes) - 1
         height = y1 - y
-        subfmt = "%dx%d,%d,%d" % (width, height, x, y)
+        subfmt = f"{width}x{height},{x},{y}"
         subcomponents.append(subfmt)
         y += height + 1
-      fmt = "%s[%s]" % (fmt, ",".join(subcomponents))
+      fmt = f"{fmt}[{','.join(subcomponents)}]"
     formatComponents.append(fmt)
     x += width + 1
    
-  formatString = "%dx%d,0,0{%s}" % (windowWidth, windowHeight, ",".join(formatComponents))
-  formatString = "%04x,%s" % (layoutChecksum(formatString), formatString)
+  columns = ",".join(formatComponents)
+  formatString = f"{windowWidth}x{windowHeight},0,0{{{columns}}}"
+  formatString = f"{layoutChecksum(formatString):04x},{formatString}"
   tmux.selectl(formatString)
   tmux.refresh()
 
