@@ -3,7 +3,7 @@ name = "tmuxtools"
 version = "0.1.0"
 description = ""
 authors = [{ name = "Alice Purcell", email = "Alice.Purcell.39@gmail.com" }]
-requires-python = ">=3.8"
+requires-python = ">=3.14"
 dependencies = ["sh>=1.14.1,<2.0"]
 
 [project.scripts]
