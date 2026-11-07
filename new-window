@@ -43,7 +43,7 @@ if [[ $COLS -gt 160 ]]; then
       UTILITY_PANES+=( "/usr/local/bin/docker stats --format \"table {{.Name}}\t{{.CPUPerc}}\t{{.MemPerc}}\"" )
     fi
     if [ -e "$PROJECT_DIR/.git" -o -e "$PROJECT_DIR/../.git" ]; then
-      UTILITY_PANES+=( "~/tools/git-watch-status/.venv/bin/git-watch-status || while sleep 10000; do :; done" "git graph-branch --watch || while sleep 10000; do :; done" )
+      UTILITY_PANES+=( "git watch-status || while sleep 10000; do :; done" "git graph-branch --watch || while sleep 10000; do :; done" )
     fi
   fi
 
